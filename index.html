@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Flota PPP Ecuador · Mapa de actividad</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body, #map { margin: 0; width: 100%; height: 100%; font-family: Arial, Helvetica, sans-serif; }
+  #temas { position: fixed; top: 10px; left: 54px; right: 60px; z-index: 1000; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+  #temas button { pointer-events: auto; border: 1px solid #94a3b8; background: #fff; color: #0f172a; border-radius: 6px; padding: 9px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  #temas button[aria-pressed="true"] { background: #0b3c5d; border-color: #0b3c5d; color: #fff; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  #panel { position: fixed; bottom: 22px; left: 10px; z-index: 1000; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; width: min(330px, calc(100vw - 20px)); max-height: 60vh; overflow-y: auto; font-size: 13px; line-height: 1.45; color: #1e293b; padding: 10px 12px; }
+  #panel summary { font-weight: 700; cursor: pointer; }
+  #panel p { margin: 8px 0; }
+  .fila { display: flex; align-items: center; gap: 7px; margin: 3px 0; }
+  .sw { width: 18px; height: 13px; border: 1px solid #64748b; flex: none; }
+  .ln { width: 18px; border-top: 2px dotted #475569; flex: none; }
+  .nota { font-size: 12px; color: #475569; border-top: 1px solid #e2e8f0; padding-top: 7px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="temas" role="group" aria-label="Tema del mapa">
+  <button data-tema="presencia" aria-pressed="true">Presencia de la flota</button>
+  <button data-tema="lance" aria-pressed="false">Actividad compatible con pesca</button>
+</div>
+<details id="panel" open>
+  <summary>Qué muestra el mapa</summary>
+  <p><b>Datos históricos (2018–2021). Análisis exploratorio:</b> no muestra la situación actual.</p>
+  <p id="texto"></p>
+  <div id="clases"></div>
+  <div class="fila"><span class="sw" style="background:#2a9d8f55;border-color:#1b6f65"></span>Área marina protegida</div>
+  <div class="fila"><span class="sw" style="background:#111;border-radius:50%;width:10px;height:10px;margin:0 4px"></span>Puerto o fondeadero</div>
+  <div class="fila"><span class="ln"></span>8 millas náuticas (solo referencia)</div>
+  <p class="nota">Hexágonos de 100 km² con 3 o más embarcaciones; los demás no se muestran. Un hexágono es una zona amplia:
+  no indica dónde estuvo una embarcación ni prueba una infracción. Si toca un área protegida, puede reflejar actividad fuera de ella.</p>
+  <p class="nota">Datos: DMS de la flota de pequeños pelágicos, 2018–2021. Áreas: SNAP/MAATE; varios límites están en revisión. Costa: GSHHG.
+  Proyección de cálculo: EPSG:32717. Generado: 2026-12-29.</p>
+</details>
+<script>
+const CLASES = ["baja", "media", "alta", "muy alta"];
+const COLORES = { presencia: ['#d6e6f2', '#8fbfdd', '#3f8abf', '#0b3c5d'], lance: ['#fde8c8', '#fbb667', '#e0701f', '#8c2d04'] };
+const TEXTOS = {
+  presencia: 'Dónde estuvo la flota mar afuera de la primera milla, por cualquier motivo: navegando, buscando, esperando o pescando.',
+  lance: 'Dónde la flota fue lenta de noche, como al recoger la red. Es una estimación sin validar con observadores. No incluye los días de veda de luna llena regulados desde octubre de 2019.'
+};
+const movil = window.innerWidth < 768;
+if (movil) document.getElementById('panel').open = false;
+const map = L.map('map', { preferCanvas: true }).fitBounds([[-3.6, -82.6], [1.5, -78.7]]);
+L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  { attribution: 'Esri, HERE, Garmin, OSM', maxZoom: 12 }).addTo(map);
+map.createPane('amp').style.zIndex = 420;
+map.createPane('puertos').style.zIndex = 430;
+const leer = async a => { const r = await fetch('capas/' + a + '.geojson'); if (!r.ok) throw new Error(a + ': HTTP ' + r.status); return r.json(); };
+const nodo = t => { const d = document.createElement('div'); d.textContent = t; return d; };
+const capas = {};
+let actual = null;
+async function mostrar(tema) {
+  document.querySelectorAll('#temas button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tema === tema));
+  document.getElementById('texto').textContent = TEXTOS[tema];
+  document.getElementById('clases').innerHTML = CLASES.map((c, i) =>
+    `<div class="fila"><span class="sw" style="background:${COLORES[tema][i]}"></span>${c[0].toUpperCase() + c.slice(1)}</div>`).join('');
+  actual = tema;
+  capas[tema] ??= L.geoJSON(await leer(tema), {
+    style: f => ({ color: '#fff', weight: .4, fillColor: COLORES[tema][f.properties.c - 1], fillOpacity: .78 }),
+    onEachFeature: (f, l) => l.bindPopup(nodo((tema === 'lance' ? 'Actividad compatible con pesca: ' : 'Presencia: ') + CLASES[f.properties.c - 1]))
+  });
+  for (const t in capas) if (t !== actual) map.removeLayer(capas[t]);
+  if (actual === tema) capas[tema].addTo(map);
+}
+const avisar = e => { console.error(e); document.getElementById('texto').textContent = 'No se pudo cargar una capa. Revise la conexión y vuelva a abrir el mapa.'; document.getElementById('panel').open = true; };
+document.querySelectorAll('#temas button').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.tema).catch(avisar)));
+mostrar('presencia').catch(avisar);
+leer('amp').then(d => L.geoJSON(d, { pane: 'amp', renderer: L.svg({ pane: 'amp' }), style: { color: '#1b6f65', weight: 1.6, fillColor: '#2a9d8f', fillOpacity: .12 },
+  onEachFeature: (f, l) => l.bindPopup(nodo(f.properties.n)) }).addTo(map)).catch(avisar);
+leer('ocho_millas').then(d => L.geoJSON(d, { interactive: false, style: { color: '#475569', weight: 1.4, dashArray: '2 5' } }).addTo(map)).catch(avisar);
+leer('puertos').then(d => L.geoJSON(d, { pane: 'puertos', pointToLayer: (f, p) => L.circleMarker(p, { pane: 'puertos', renderer: L.svg({ pane: 'puertos' }), radius: movil ? 6 : 4.5, color: '#fff', weight: 1.2, fillColor: '#111', fillOpacity: 1 }),
+  onEachFeature: (f, l) => { l.bindTooltip(nodo(f.properties.n)); l.bindPopup(nodo(f.properties.n)); } }).addTo(map)).catch(avisar);
+</script>
+</body>
+</html>
