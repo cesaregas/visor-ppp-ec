@@ -19,7 +19,7 @@
   #panel p { margin: 8px 0; }
   .fila { display: flex; align-items: center; gap: 7px; margin: 3px 0; }
   .sw { width: 18px; height: 13px; border: 1px solid #64748b; flex: none; }
-  .ln { width: 18px; border-top: 2px dotted #475569; flex: none; }
+  .ln { width: 18px; border-top: 3px dashed #cc5500; flex: none; }
   .nota { font-size: 12px; color: #475569; border-top: 1px solid #e2e8f0; padding-top: 7px; }
 </style>
 </head>
@@ -57,6 +57,7 @@ L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_L
   { attribution: 'Esri, HERE, Garmin, OSM', maxZoom: 12 }).addTo(map);
 map.createPane('amp').style.zIndex = 420;
 map.createPane('puertos').style.zIndex = 430;
+const pMillas = map.createPane('millas'); pMillas.style.zIndex = 440; pMillas.style.pointerEvents = 'none';  // encima de todo, sin tapar los clics
 const leer = async a => { const r = await fetch('capas/' + a + '.geojson'); if (!r.ok) throw new Error(a + ': HTTP ' + r.status); return r.json(); };
 const nodo = t => { const d = document.createElement('div'); d.textContent = t; return d; };
 const capas = {};
@@ -79,7 +80,7 @@ document.querySelectorAll('#temas button').forEach(b => b.addEventListener('clic
 mostrar('presencia').catch(avisar);
 leer('amp').then(d => L.geoJSON(d, { pane: 'amp', renderer: L.svg({ pane: 'amp' }), style: { color: '#1b6f65', weight: 1.6, fillColor: '#2a9d8f', fillOpacity: .12 },
   onEachFeature: (f, l) => l.bindPopup(nodo(f.properties.n)) }).addTo(map)).catch(avisar);
-leer('ocho_millas').then(d => L.geoJSON(d, { interactive: false, style: { color: '#475569', weight: 1.4, dashArray: '2 5' } }).addTo(map)).catch(avisar);
+leer('ocho_millas').then(d => L.geoJSON(d, { pane: 'millas', renderer: L.svg({ pane: 'millas' }), interactive: false, style: { color: '#cc5500', weight: 2.6, dashArray: '7 4' } }).addTo(map)).catch(avisar);
 leer('puertos').then(d => L.geoJSON(d, { pane: 'puertos', pointToLayer: (f, p) => L.circleMarker(p, { pane: 'puertos', renderer: L.svg({ pane: 'puertos' }), radius: movil ? 6 : 4.5, color: '#fff', weight: 1.2, fillColor: '#111', fillOpacity: 1 }),
   onEachFeature: (f, l) => { l.bindTooltip(nodo(f.properties.n)); l.bindPopup(nodo(f.properties.n)); } }).addTo(map)).catch(avisar);
 </script>
